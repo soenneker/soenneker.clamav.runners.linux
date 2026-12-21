@@ -70,11 +70,9 @@ public sealed class FileOperationsUtil : IFileOperationsUtil
             $"--extract {Quote(asset)} {Quote(extractDirectory)}", log: false, cancellationToken: cancellationToken).NoSync();
 
         string[] files = await _fileUtil.GetAllFileNamesInDirectoryRecursively(extractDirectory, log: false, cancellationToken).NoSync();
-        string[] scanners = files.Where(static file => Path.GetFileName(file).Equals("clamscan", StringComparison.Ordinal)).ToArray();
-        if (scanners.Length != 1)
-            throw new FileNotFoundException("The ClamAV package did not contain exactly one clamscan executable.");
+        string scanner = FindScanner(files);
 
-        string binDirectory = Path.GetDirectoryName(scanners[0])!;
+        string binDirectory = Path.GetDirectoryName(scanner)!;
         string stageDirectory = Directory.GetParent(binDirectory)!.FullName;
 
         string freshclamPath = Path.Combine(binDirectory, "freshclam");
@@ -98,6 +96,23 @@ public sealed class FileOperationsUtil : IFileOperationsUtil
         return stageDirectory;
     }
 
+    private static string FindScanner(string[] files)
+    {
+        string? scanner = null;
+        foreach (string file in files)
+        {
+            if (!Path.GetFileName(file.AsSpan()).Equals("clamscan", StringComparison.Ordinal))
+                continue;
+
+            if (scanner is not null)
+                throw new FileNotFoundException("The ClamAV package did not contain exactly one clamscan executable.");
+
+            scanner = file;
+        }
+
+        return scanner ?? throw new FileNotFoundException("The ClamAV package did not contain exactly one clamscan executable.");
+    }
+
     public async ValueTask PrepareFreshclamRuntime(string stageDirectory, CancellationToken cancellationToken = default)
     {
         string binDirectory = Path.Combine(stageDirectory, "bin");
@@ -105,7 +120,7 @@ public sealed class FileOperationsUtil : IFileOperationsUtil
 
         foreach (string executable in executables)
         {
-            if (!Path.GetFileName(executable).Equals("freshclam", StringComparison.Ordinal))
+            if (!Path.GetFileName(executable.AsSpan()).Equals("freshclam", StringComparison.Ordinal))
                 await _fileUtil.Delete(executable, log: false, cancellationToken: cancellationToken).NoSync();
         }
 

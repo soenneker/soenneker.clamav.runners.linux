@@ -1,7 +1,8 @@
 using System;
 using System.Net.Http;
+using System.Collections.Generic;
+using Soenneker.GitHub.OpenApiClient.Models;
 using System.IO;
-using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
@@ -43,15 +44,13 @@ public sealed class FileOperationsUtil : IFileOperationsUtil
     public async ValueTask<string> Process(CancellationToken cancellationToken = default)
     {
         var releases = await _releasesUtil.GetAll(Owner, Repository, cancellationToken).NoSync();
-        var release = releases.Where(r => r.Draft != true && r.Prerelease != true)
-                              .OrderByDescending(r => r.CreatedAt)
-                              .FirstOrDefault();
+        Release? release = LatestStable(releases);
         string? releaseTag = release?.TagName;
         if (releaseTag is null || !releaseTag.StartsWith("clamav-", StringComparison.Ordinal))
             throw new InvalidDataException("Could not determine the latest stable ClamAV release tag.");
 
         string assetName = releaseTag + PackageSuffix;
-        var package = release!.Assets?.FirstOrDefault(a => string.Equals(a.Name, assetName, StringComparison.Ordinal));
+        ReleaseAsset? package = FindAsset(release!, assetName);
         if (package?.BrowserDownloadUrl is null)
             throw new FileNotFoundException($"Could not find '{assetName}' in the ClamAV release.");
 
@@ -94,6 +93,36 @@ public sealed class FileOperationsUtil : IFileOperationsUtil
         _logger.LogInformation("Prepared Linux x64 ClamAV runtime at {StageDirectory}", stageDirectory);
         Version = releaseTag.Replace("clamav-", "");
         return stageDirectory;
+    }
+
+    private static Release? LatestStable(IReadOnlyList<Release> releases)
+    {
+        Release? latest = null;
+        for (int i = 0; i < releases.Count; i++)
+        {
+            Release candidate = releases[i];
+            if (candidate.Draft == true || candidate.Prerelease == true)
+                continue;
+
+            if (latest is null || Nullable.Compare(candidate.CreatedAt, latest.CreatedAt) > 0)
+                latest = candidate;
+        }
+
+        return latest;
+    }
+
+    private static ReleaseAsset? FindAsset(Release release, string assetName)
+    {
+        if (release.Assets is not { } assets)
+            return null;
+
+        foreach (ReleaseAsset asset in assets)
+        {
+            if (string.Equals(asset.Name, assetName, StringComparison.Ordinal))
+                return asset;
+        }
+
+        return null;
     }
 
     private static string FindScanner(string[] files)

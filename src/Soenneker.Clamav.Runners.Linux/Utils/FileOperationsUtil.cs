@@ -59,7 +59,7 @@ public sealed class FileOperationsUtil : IFileOperationsUtil
         _logger.LogInformation("Downloading ClamAV package {AssetName}", assetName);
         using (var client = new HttpClient())
         await using (Stream source = await client.GetStreamAsync(package.BrowserDownloadUrl, cancellationToken).NoSync())
-        await using (FileStream destination = File.Create(asset))
+        await using (FileStream destination = _fileUtil.OpenWrite(asset))
         {
             await source.CopyToAsync(destination, cancellationToken).NoSync();
         }
@@ -145,7 +145,7 @@ public sealed class FileOperationsUtil : IFileOperationsUtil
     public async ValueTask PrepareFreshclamRuntime(string stageDirectory, CancellationToken cancellationToken = default)
     {
         string binDirectory = Path.Combine(stageDirectory, "bin");
-        string[] executables = Directory.GetFiles(binDirectory);
+        var executables = await _directoryUtil.GetFilesByExtension(binDirectory, "", cancellationToken: cancellationToken).NoSync();
 
         foreach (string executable in executables)
         {
@@ -181,7 +181,7 @@ public sealed class FileOperationsUtil : IFileOperationsUtil
 
     private async ValueTask MaterializeSymbolicLinks(string stageDirectory, CancellationToken cancellationToken)
     {
-        foreach (string path in Directory.EnumerateFiles(stageDirectory, "*", SearchOption.AllDirectories))
+        foreach (string path in await _directoryUtil.GetFilesByExtension(stageDirectory, "", true, cancellationToken).NoSync())
         {
             var file = new FileInfo(path);
             if (file.LinkTarget is null)

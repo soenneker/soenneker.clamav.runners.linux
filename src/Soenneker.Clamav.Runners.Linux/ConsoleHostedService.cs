@@ -8,6 +8,7 @@ using Microsoft.Extensions.Logging;
 using Soenneker.Clamav.Runners.Linux.Utils.Abstract;
 using Soenneker.Extensions.ValueTask;
 using Soenneker.Managers.Runners.Abstract;
+using Soenneker.Runners.Hosting;
 
 namespace Soenneker.Clamav.Runners.Linux;
 
@@ -59,9 +60,5 @@ public sealed class ConsoleHostedService : IHostedService
         return Task.CompletedTask;
     }
 
-    public Task StopAsync(CancellationToken cancellationToken)
-    {
-        Environment.ExitCode = _exitCode.GetValueOrDefault(-1);
-        return Task.CompletedTask;
-    }
+    public Task StopAsync(CancellationToken cancellationToken) => RunnerHost.Stop(_exitCode);
 }
